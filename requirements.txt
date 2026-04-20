@@ -1,0 +1,9 @@
+numpy
+scipy
+matplotlib
+pandas
+plotly
+flask
+flask-cors
+gunicorn
+tastytrade
