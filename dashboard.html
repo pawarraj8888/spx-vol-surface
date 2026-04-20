@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPX Vol Surface</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.26.0/plotly.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f5f5f7; --surface:#ffffff; --surface2:#fbfbfd;
+  --border:rgba(0,0,0,0.08); --border2:rgba(0,0,0,0.04);
+  --text:#1d1d1f; --text2:#6e6e73; --text3:#aeaeb2;
+  --blue:#0071e3; --blue-light:#e8f1fb;
+  --green:#34c759; --green-light:#edfaf1;
+  --yellow:#ff9f0a; --yellow-light:#fff6e5;
+  --red:#ff3b30; --red-light:#fff0ef;
+  --radius:18px; --radius-sm:12px;
+  --shadow:0 2px 20px rgba(0,0,0,0.06);
+  --shadow-lg:0 8px 40px rgba(0,0,0,0.10);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Inter',-apple-system,sans-serif;
+     font-size:14px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px}
+
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}
+.logo{font-size:20px;font-weight:600;letter-spacing:-0.3px}
+.logo span{color:var(--blue)}
+.logo sub{font-size:12px;color:var(--text2);font-weight:400;display:block;margin-top:2px}
+.hdr-right{display:flex;align-items:center;gap:20px}
+.spot-grp{text-align:right}
+.spot-lbl{font-size:11px;color:var(--text2);font-weight:500;text-transform:uppercase;letter-spacing:.5px}
+.spot-val{font-size:30px;font-weight:300;letter-spacing:-1px;line-height:1;margin-top:2px}
+.pill{display:flex;align-items:center;gap:7px;background:var(--surface);
+      border:1px solid var(--border);border-radius:100px;padding:8px 16px;
+      box-shadow:var(--shadow);font-size:13px;font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+     animation:breathe 2.5s ease-in-out infinite}
+.dot.wait{background:var(--yellow);animation:none}
+.dot.err{background:var(--red);animation:none}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+.next-upd{font-size:11px;color:var(--text3);margin-top:3px;text-align:right}
+
+/* alerts */
+.alerts{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
+.alert{display:flex;align-items:flex-start;gap:14px;background:var(--surface);
+       border-radius:var(--radius-sm);padding:16px 20px;
+       border:1px solid var(--border);box-shadow:var(--shadow);
+       animation:fadeUp .35s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.alert-icon{font-size:20px;flex-shrink:0;margin-top:1px}
+.alert-title{font-weight:600;font-size:14px;margin-bottom:4px}
+.alert-plain{font-size:13px;color:var(--text2);line-height:1.6}
+.alert.ok{border-left:3px solid var(--green)}.alert.ok .alert-title{color:var(--green)}
+.alert.warning{border-left:3px solid var(--yellow)}.alert.warning .alert-title{color:var(--yellow)}
+.alert.danger{border-left:3px solid var(--red)}.alert.danger .alert-title{color:var(--red)}
+
+/* section */
+.sec{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;
+     letter-spacing:.8px;margin-bottom:12px;margin-top:28px;display:flex;align-items:center;gap:6px}
+
+/* ATM cards */
+.atm-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.atm-card{flex:1;min-width:110px;background:var(--surface);border:1px solid var(--border);
+          border-radius:var(--radius-sm);padding:16px;cursor:pointer;
+          transition:all .2s ease;box-shadow:var(--shadow)}
+.atm-card:hover{box-shadow:var(--shadow-lg);transform:translateY(-1px)}
+.atm-card.active{border-color:var(--blue);background:var(--blue-light);
+                 box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+.atm-exp{font-size:11px;color:var(--text2);font-weight:500;margin-bottom:6px}
+.atm-vol{font-size:24px;font-weight:300;letter-spacing:-.5px}
+.atm-vol span{font-size:14px;color:var(--text3)}
+.atm-dte{font-size:11px;color:var(--text3);margin-top:2px}
+.atm-skew{font-size:11px;color:var(--text2);margin-top:4px}
+.atm-bf{display:inline-block;font-size:9px;font-weight:600;letter-spacing:.5px;
+        padding:2px 8px;border-radius:100px;margin-top:6px}
+.atm-bf.ok{background:var(--green-light);color:var(--green)}
+.atm-bf.fail{background:var(--red-light);color:var(--red)}
+
+/* grid */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+
+/* card */
+.card{background:var(--surface);border:1px solid var(--border);
+      border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.card-title{font-size:13px;font-weight:600;margin-bottom:4px;
+            display:flex;align-items:center;gap:6px}
+.card-sub{font-size:12px;color:var(--text2);margin-bottom:16px}
+.chart{height:280px}.chart-tall{height:340px}
+
+/* dropdown */
+select{appearance:none;background:var(--surface2);border:1px solid var(--border);
+       border-radius:10px;padding:9px 34px 9px 14px;font-size:13px;
+       font-weight:500;color:var(--text);cursor:pointer;width:200px;
+       font-family:inherit;
+       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236e6e73' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+       background-repeat:no-repeat;background-position:right 12px center}
+select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+
+/* table */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;font-weight:600;color:var(--text2);
+   text-transform:uppercase;letter-spacing:.5px;padding:10px 14px;
+   border-bottom:1px solid var(--border)}
+td{padding:12px 14px;font-size:13px;border-bottom:1px solid var(--border2)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface2)}
+.badge{display:inline-block;font-size:10px;font-weight:600;
+       padding:3px 9px;border-radius:100px;letter-spacing:.3px}
+.badge.ok{background:var(--green-light);color:var(--green)}
+.badge.fail{background:var(--red-light);color:var(--red)}
+.rbar{display:inline-block;height:3px;border-radius:2px;
+      background:var(--blue);opacity:.35;vertical-align:middle;margin-left:8px}
+
+/* tooltip */
+.tip{display:inline-flex;align-items:center;justify-content:center;
+     width:16px;height:16px;border-radius:50%;background:var(--border);
+     color:var(--text2);font-size:10px;cursor:help;font-style:italic;
+     font-family:Georgia,serif;flex-shrink:0}
+.tip:hover{background:var(--blue);color:white}
+
+/* explainer */
+.expl{background:var(--surface2);border:1px solid var(--border);
+      border-radius:var(--radius-sm);padding:20px 22px}
+.expl h3{font-size:14px;font-weight:600;margin-bottom:10px}
+.expl p{font-size:13px;color:var(--text2);line-height:1.75}
+.expl strong{color:var(--text);font-weight:600}
+.tag{display:inline-block;font-size:11px;font-weight:500;
+     padding:2px 10px;border-radius:100px;margin-top:10px;margin-right:6px}
+.tag.g{background:var(--green-light);color:var(--green)}
+.tag.y{background:var(--yellow-light);color:var(--yellow)}
+.tag.r{background:var(--red-light);color:var(--red)}
+
+/* no data */
+.nodata{text-align:center;padding:48px 20px;color:var(--text3);font-size:13px;line-height:1.8}
+.nodata .ico{font-size:32px;margin-bottom:12px}
+
+/* loading */
+.loading{text-align:center;padding:40px;color:var(--text2);font-size:13px}
+.spin{display:inline-block;width:18px;height:18px;border:2px solid var(--border);
+      border-top-color:var(--blue);border-radius:50%;
+      animation:spin .7s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);
+       text-align:center;font-size:12px;color:var(--text3)}
+footer a{color:var(--blue);text-decoration:none}
+
+@media(max-width:900px){
+  .g2,.g3{grid-template-columns:1fr}
+  .atm-row{gap:8px}
+  .atm-card{min-width:90px;padding:12px}
+  .atm-vol{font-size:20px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <div class="logo">SPX <span>Vol</span> Surface
+      <sub>Live Implied &amp; Local Volatility Monitor</sub>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="spot-grp">
+      <div class="spot-lbl">S&amp;P 500</div>
+      <div class="spot-val" id="spot">--</div>
+    </div>
+    <div>
+      <div class="pill"><div class="dot" id="dot"></div><span id="status-txt">Connecting</span></div>
+      <div class="next-upd" id="ts"></div>
+      <div class="next-upd" id="next-upd"></div>
+    </div>
+  </div>
+</header>
+
+<div id="alerts">
+  <div class="loading"><span class="spin"></span>Loading live surface data...</div>
+</div>
+
+<div class="sec">ATM Implied Volatility by Expiry
+  <span class="tip" title="ATM vol = market's expected annualised move for SPX. 20% means roughly 1.25% expected daily move.">i</span>
+</div>
+<div class="atm-row" id="atm-cards"></div>
+
+<div class="sec" style="margin-top:24px">Volatility Smile &amp; Term Structure</div>
+<div class="g2" style="margin-bottom:16px">
+  <div class="card">
+    <div class="card-title">Vol Smile — Selected Expiry
+      <span class="tip" title="Implied vol across strikes. Steep left slope = puts expensive = market fears crash. Click expiry above to switch.">i</span>
+    </div>
+    <div class="card-sub">Click an expiry card above to switch</div>
+    <div class="chart" id="smile-chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">ATM Vol Term Structure
+      <span class="tip" title="ATM vol across maturities. Upward = normal. Inverted = near-term stress. Hump = event pricing.">i</span>
+    </div>
+    <div class="card-sub">At-the-money implied vol across all expiries</div>
+    <div class="chart" id="term-chart"></div>
+  </div>
+</div>
+
+<div class="sec">Historical Surface
+  <span class="tip" title="How the surface changes over time. Saved every 5 minutes during market hours. Select an expiry to view its history.">i</span>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px">
+    <div>
+      <div class="card-title">ATM Vol History — Selected Expiry</div>
+      <div class="card-sub">How implied vol and skew at this expiry have moved over time</div>
+    </div>
+    <select id="hist-sel" onchange="loadHistory()">
+      <option value="">Select expiry...</option>
+    </select>
+  </div>
+  <div class="chart-tall" id="hist-chart">
+    <div class="nodata">
+      <div class="ico">📈</div>
+      History populates automatically during market hours (9:30am – 4:00pm ET).<br>
+      Data is saved every 5 minutes. Come back during trading hours to see live trends.
+    </div>
+  </div>
+</div>
+
+<div class="sec">Full Surface Parameters
+  <span class="tip" title="One row per expiry. All SVI fitted parameters plus fit quality and arbitrage status.">i</span>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div id="tbl-wrap"><div class="loading"><span class="spin"></span></div></div>
+</div>
+
+<div class="sec">Understanding the Dashboard</div>
+<div class="g2" style="margin-bottom:12px">
+  <div class="expl">
+    <h3>🦋 Butterfly Arbitrage</h3>
+    <p>A <strong>butterfly spread</strong> is a position that pays off if the stock ends near
+    a specific price at expiry. It costs money upfront.<br><br>
+    If the vol surface implies a <strong>negative probability</strong> of the stock being at
+    some price, the butterfly there can be entered for <strong>zero or negative cost</strong>.
+    You collect cash upfront and can only profit. That is free money.<br><br>
+    We check this using Gatheral's <strong>g(k) function</strong> — it must stay above zero
+    at every strike. If it dips negative, a butterfly arbitrage exists there.</p>
+    <span class="tag g">g(k) above 0 = clean</span>
+    <span class="tag r">g(k) below 0 = free money</span>
+  </div>
+  <div class="expl">
+    <h3>📅 Calendar Spread Arbitrage</h3>
+    <p>A <strong>calendar spread</strong> buys one expiry and sells another at the same strike.
+    Longer-dated options should always cost more — more time means more potential movement.<br><br>
+    If a <strong>shorter-dated option costs more</strong> than a longer-dated one at the same
+    strike, you sell the expensive one and buy the cheap one. You collect cash with no
+    downside. Another free lunch.<br><br>
+    We check that total implied variance is <strong>non-decreasing across maturities</strong>
+    at every strike. Any crossing between the curves is a violation.</p>
+    <span class="tag g">No crossings = clean</span>
+    <span class="tag y">Crossing = free lunch</span>
+  </div>
+</div>
+<div class="expl" style="margin-bottom:16px">
+  <h3>📊 Surface Moving Toward Arbitrage</h3>
+  <p>Even without an outright arbitrage, watching the surface move tells you something important.
+  If the <strong>butterfly function g(k) drops from 1.5 toward 0.1</strong> at some strike, the market
+  is draining probability away from that region. Someone is trading very aggressively there.<br><br>
+  This tells you where <strong>heavy positioning</strong> is concentrated. If you believe the market
+  is overreacting, the butterfly at that strike is cheap — not free, but priced as if that outcome
+  is nearly impossible when it may not be. You are buying <strong>cheap probability</strong>.
+  That is the actual trade: not finding pure arbitrage, but finding where the market is most
+  wrong about the distribution.</p>
+</div>
+
+<footer>
+  Built by Raj Pawar &nbsp;·&nbsp; NYU MFE &nbsp;·&nbsp;
+  <a href="https://github.com/pawarraj8888/spx-vol-surface" target="_blank">GitHub</a>
+  &nbsp;·&nbsp; Data: Tastytrade API &nbsp;·&nbsp;
+  Gatheral SVI (2004) + Dupire (1994) &nbsp;·&nbsp; Refreshes every 5 minutes
+</footer>
+</div>
+
+<script>
+let data=null, selIdx=0, countdown=300;
+
+const LAY=(xl,yl)=>({
+  paper_bgcolor:'transparent',plot_bgcolor:'transparent',
+  font:{family:'Inter,sans-serif',size:11,color:'#6e6e73'},
+  xaxis:{title:{text:xl,font:{size:11}},gridcolor:'rgba(0,0,0,0.05)',
+         zerolinecolor:'rgba(0,0,0,0.08)',color:'#aeaeb2'},
+  yaxis:{title:{text:yl,font:{size:11}},gridcolor:'rgba(0,0,0,0.05)',
+         zerolinecolor:'rgba(0,0,0,0.08)',color:'#aeaeb2'},
+  margin:{t:10,b:50,l:55,r:16},showlegend:true,
+  legend:{font:{size:11,color:'#6e6e73'},bgcolor:'transparent'},
+});
+
+async function fetchData(){
+  try{
+    const r=await fetch('/api/surface'); data=await r.json(); render(); loadExpiries();
+  }catch(e){
+    document.getElementById('status-txt').textContent='Connection error';
+    document.getElementById('dot').className='dot err';
+  }
+}
+
+function render(){
+  if(!data) return;
+  document.getElementById('spot').textContent=
+    data.spot?data.spot.toLocaleString('en-US',{minimumFractionDigits:2}):'--';
+  document.getElementById('status-txt').textContent=data.status||'Live';
+  document.getElementById('ts').textContent=data.timestamp||'';
+  const d=document.getElementById('dot');
+  d.className='dot'+(data.error?' err':data.status==='Live'?'':' wait');
+  renderAlerts(); renderCards(); renderSmile(); renderTerm(); renderTable();
+}
+
+function renderAlerts(){
+  const el=document.getElementById('alerts');
+  if(!data.alerts?.length){el.innerHTML='';return}
+  const ico={ok:'✅',warning:'⚠️',danger:'🚨'};
+  el.innerHTML='<div class="alerts">'+data.alerts.map(a=>`
+    <div class="alert ${a.level}">
+      <div class="alert-icon">${ico[a.level]||'ℹ️'}</div>
+      <div class="alert-body">
+        <div class="alert-title">${a.title}</div>
+        <div class="alert-plain">${a.plain}</div>
+      </div>
+    </div>`).join('')+'</div>';
+}
+
+function renderCards(){
+  const el=document.getElementById('atm-cards');
+  if(!data.slices?.length){el.innerHTML='';return}
+  el.innerHTML=data.slices.map((s,i)=>`
+    <div class="atm-card ${i===selIdx?'active':''}" onclick="sel(${i})">
+      <div class="atm-exp">${s.expiry}</div>
+      <div class="atm-vol">${s.atm_iv.toFixed(1)}<span>%</span></div>
+      <div class="atm-dte">${s.dte} days</div>
+      <div class="atm-skew">skew ${s.skew.toFixed(1)} vpts</div>
+      <div class="atm-bf ${s.bf_ok?'ok':'fail'}">${s.bf_ok?'PASS':'FAIL'}</div>
+    </div>`).join('');
+}
+
+function sel(i){selIdx=i;renderCards();renderSmile()}
+
+function renderSmile(){
+  if(!data.slices?.length) return;
+  const s=data.slices[selIdx]||data.slices[0];
+  Plotly.react('smile-chart',[
+    {x:s.k_plot,y:s.iv_curve,mode:'lines',name:'SVI fit',
+     line:{color:'#0071e3',width:2.5}},
+    {x:s.market_ks,y:s.market_ivs,mode:'markers',name:'Market',
+     marker:{color:'#1d1d1f',size:4,opacity:.5}},
+  ],LAY('Log-moneyness k = log(K/F)','Implied Vol (%)'),
+  {responsive:true,displayModeBar:false});
+}
+
+function renderTerm(){
+  if(!data.slices?.length) return;
+  const Ts=data.slices.map(s=>s.T), IVs=data.slices.map(s=>s.atm_iv);
+  const lbs=data.slices.map(s=>s.expiry.slice(5));
+  Plotly.react('term-chart',[{
+    x:Ts,y:IVs,text:lbs,mode:'lines+markers+text',
+    textposition:'top center',textfont:{size:10,color:'#6e6e73'},
+    line:{color:'#0071e3',width:2},
+    marker:{color:'#0071e3',size:8,line:{color:'white',width:1.5}},
+    name:'ATM IV',
+  }],LAY('Time to Expiry (years)','ATM Implied Vol (%)'),
+  {responsive:true,displayModeBar:false});
+}
+
+function renderTable(){
+  if(!data.slices?.length) return;
+  const rows=data.slices.map(s=>{
+    const bar=Math.min(s.rmse/200*60,60);
+    const bf=s.bf_ok?'<span class="badge ok">PASS</span>':'<span class="badge fail">FAIL</span>';
+    return `<tr>
+      <td style="font-weight:500">${s.expiry}</td>
+      <td>${s.dte}d</td>
+      <td style="color:#0071e3;font-weight:500">${s.atm_iv.toFixed(2)}%</td>
+      <td>${s.skew.toFixed(2)} vpts</td>
+      <td>${s.params[1].toFixed(4)}</td>
+      <td>${s.params[2].toFixed(4)}</td>
+      <td>${s.params[4].toFixed(4)}</td>
+      <td>${s.rmse.toFixed(0)}bps<span class="rbar" style="width:${bar}px"></span></td>
+      <td>${bf}</td></tr>`;
+  }).join('');
+  document.getElementById('tbl-wrap').innerHTML=`
+    <div class="tbl-wrap"><table><thead><tr>
+      <th>Expiry</th><th>DTE</th>
+      <th>ATM Vol <span class="tip" title="Implied vol right at current S&P price">i</span></th>
+      <th>Skew <span class="tip" title="Vol difference between OTM put and call wings. Bigger = steeper smile.">i</span></th>
+      <th>b <span class="tip" title="Wing slope parameter. Higher = steeper smile wings = more vol of vol priced.">i</span></th>
+      <th>rho <span class="tip" title="Skew tilt. Closer to -1 = stronger left skew = puts much more expensive than calls.">i</span></th>
+      <th>sigma <span class="tip" title="ATM curvature. Controls how rounded the smile is at the money.">i</span></th>
+      <th>RMSE <span class="tip" title="Fit error in vol basis points. 1bps = 0.01% vol. Typical bid-ask is 30-50bps.">i</span></th>
+      <th>BF Check <span class="tip" title="Butterfly arbitrage check. FAIL = negative density at some strike = free money exists.">i</span></th>
+    </tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+async function loadExpiries(){
+  try{
+    const r=await fetch('/api/expiries'); const exps=await r.json();
+    const sel=document.getElementById('hist-sel');
+    sel.innerHTML='<option value="">Select expiry...</option>';
+    exps.forEach(e=>{const o=document.createElement('option');o.value=e;o.textContent=e;sel.appendChild(o)});
+    if(exps.length){sel.value=exps[0];loadHistory()}
+  }catch(e){}
+}
+
+async function loadHistory(){
+  const expiry=document.getElementById('hist-sel').value;
+  if(!expiry) return;
+  try{
+    const r=await fetch(`/api/history/${expiry}`); const hist=await r.json();
+    if(!hist.length){
+      document.getElementById('hist-chart').innerHTML=`
+        <div class="nodata"><div class="ico">📈</div>
+        No history yet for ${expiry}.<br>
+        Data saves every 5 minutes during market hours (9:30am – 4:00pm ET).</div>`;
+      return;
+    }
+    const ts=hist.map(h=>h.ts), ivs=hist.map(h=>h.atm_iv), skw=hist.map(h=>h.skew);
+    Plotly.react('hist-chart',[
+      {x:ts,y:ivs,mode:'lines+markers',name:'ATM IV (%)',
+       line:{color:'#0071e3',width:2},marker:{color:'#0071e3',size:5}},
+      {x:ts,y:skw,mode:'lines',name:'Skew (vpts)',yaxis:'y2',
+       line:{color:'#ff9f0a',width:1.5,dash:'dot'}},
+    ],{...LAY('Time','ATM IV (%)'),
+      yaxis2:{title:{text:'Skew (vpts)',font:{size:11}},overlaying:'y',side:'right',
+              gridcolor:'transparent',color:'#aeaeb2'},
+    },{responsive:true,displayModeBar:false});
+  }catch(e){}
+}
+
+function tick(){
+  countdown--;
+  if(countdown<=0){countdown=300;fetchData()}
+  const m=Math.floor(countdown/60),s=countdown%60;
+  document.getElementById('next-upd').textContent=
+    `Next refresh in ${m}:${String(s).padStart(2,'0')}`;
+}
+
+fetchData();
+setInterval(tick,1000);
+</script>
+</body>
+</html>
