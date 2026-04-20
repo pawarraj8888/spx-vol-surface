@@ -23,12 +23,16 @@ from scipy.optimize import minimize
 from scipy.interpolate import CubicSpline
 
 # ── credentials ───────────────────────────────────────────────
+import os
 try:
     import config
     USERNAME = config.USERNAME
     PASSWORD = config.PASSWORD
 except ImportError:
-    raise RuntimeError("config.py not found")
+    USERNAME = os.environ.get('USERNAME', '')
+    PASSWORD = os.environ.get('PASSWORD', '')
+    if not USERNAME or not PASSWORD:
+        raise RuntimeError("No credentials found — set USERNAME and PASSWORD environment variables")
 
 # ── settings ──────────────────────────────────────────────────
 REFRESH_SECONDS  = 300   # 5 minutes
