@@ -323,6 +323,20 @@ def dashboard():
 
 init_db()
 
+# Load last snapshot immediately before starting background thread
+# This ensures dashboard is never blank even if API hangs
+try:
+    ts, spot, slices, alerts = load_last_snapshot()
+    if slices:
+        state['timestamp'] = ts
+        state['spot'] = spot
+        state['slices'] = slices
+        state['alerts'] = alerts
+        state['status'] = f'Last snapshot — market closed'
+        print(f"Pre-loaded snapshot: {ts}, {len(slices)} slices")
+except Exception as e:
+    print(f"Could not pre-load: {e}")
+
 if __name__ == '__main__':
     t = threading.Thread(target=refresh_loop, daemon=True)
     t.start()
