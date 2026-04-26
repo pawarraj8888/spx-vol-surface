@@ -81,6 +81,38 @@ def get_all_expiries():
     con.close()
     return [r[0] for r in rows]
 
+def load_last_snapshot():
+    """Load most recent DB snapshot to show when market is closed."""
+    con = sqlite3.connect(DB_PATH)
+    row = con.execute("SELECT MAX(ts) FROM snapshots").fetchone()
+    if not row or not row[0]:
+        con.close()
+        return None, None, [], []
+    latest_ts = row[0]
+    spot_row = con.execute("SELECT spot FROM snapshots WHERE ts=? LIMIT 1", (latest_ts,)).fetchone()
+    spot = spot_row[0] if spot_row else None
+    rows = con.execute("""SELECT expiry,dte,T,atm_iv,skew,rmse,bf_ok,a,b,rho,m,sigma
+        FROM snapshots WHERE ts=? ORDER BY expiry""", (latest_ts,)).fetchall()
+    con.close()
+    k_plot = np.linspace(-0.55,0.25,150).tolist()
+    slices = []
+    for r in rows:
+        expiry,dte,T,atm_iv,skew,rmse,bf_ok,a,b,rho,m,sigma = r
+        params = [a,b,rho,m,sigma]
+        k_arr = np.array(k_plot)
+        iv_curve = (np.sqrt(np.maximum(svi(k_arr,a,b,rho,m,sigma),0)/T)*100).tolist()
+        slices.append(dict(expiry=expiry,dte=dte,T=round(T,4),
+            F=round(spot*np.exp(R*T),2) if spot else 0,
+            q=round(2.0,3),atm_iv=round(atm_iv,3),skew=round(skew,3),
+            rmse=round(rmse,1),bf_ok=bool(bf_ok),g_min=0.1,
+            params=[round(x,5) for x in params],
+            k_plot=k_plot,iv_curve=iv_curve,market_ks=[],market_ivs=[]))
+    alerts=[{'level':'ok',
+        'title':'Showing Last Known Surface — Market Closed',
+        'plain':(f"Live data unavailable (market closed). Showing last snapshot from {latest_ts}. "
+                 f"Updates automatically at 9:30am ET on trading days.")}]
+    return latest_ts, spot, slices, alerts
+
 def svi(k, a, b, rho, m, sigma):
     return a + b*(rho*(k-m)+np.sqrt((k-m)**2+sigma**2))
 
@@ -219,21 +251,55 @@ def process_surface(S, df):
     return slices, alerts
 
 def refresh_loop():
+    # On startup, immediately load last snapshot so dashboard is never blank
+    try:
+        ts, spot, slices, alerts = load_last_snapshot()
+        if slices:
+            with state_lock:
+                state['timestamp']=ts; state['spot']=spot
+                state['slices']=slices; state['alerts']=alerts
+                state['status']='Last snapshot loaded'
+            print(f"Loaded last snapshot: {ts}, {len(slices)} slices")
+    except Exception as e:
+        print(f"Could not load last snapshot: {e}")
+
     while True:
         try:
             with state_lock: state['status']='Fetching live SPX options...'; state['error']=None
-            S, df = get_tastytrade_data()
-            with state_lock: state['status']=f'Calibrating SVI...'
+            # Timeout the entire data fetch at 60 seconds
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+                future = ex.submit(get_tastytrade_data)
+                try:
+                    S, df = future.result(timeout=60)
+                except concurrent.futures.TimeoutError:
+                    raise RuntimeError("Tastytrade API timeout — market may be closed")
+            if df is None or len(df) == 0:
+                raise RuntimeError("No option data returned — market closed or after hours")
+            with state_lock: state['status']='Calibrating SVI...'
             slices, alerts = process_surface(S, df)
+            if not slices:
+                raise RuntimeError("No slices fitted — insufficient liquid quotes")
             ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            if slices: save_to_db(slices, S, ts)
+            save_to_db(slices, S, ts)
             with state_lock:
                 state['timestamp']=ts; state['spot']=round(S,2) if S else None
                 state['slices']=slices; state['alerts']=alerts; state['status']='Live'
             print(f"[{ts}] Updated: {len(slices)} slices")
         except Exception as e:
-            with state_lock: state['status']='Error — retrying'; state['error']=str(e)
-            print(f"Error: {e}"); traceback.print_exc()
+            print(f"Live fetch failed: {e}")
+            # Fall back to last DB snapshot so dashboard stays populated
+            try:
+                ts, spot, slices, alerts = load_last_snapshot()
+                if slices:
+                    with state_lock:
+                        state['timestamp']=ts; state['spot']=spot
+                        state['slices']=slices; state['alerts']=alerts
+                        state['status']=f'Market closed — last snapshot: {ts}'
+                        state['error']=None
+            except Exception as e2:
+                with state_lock:
+                    state['status']='No data available'; state['error']=str(e)
         time.sleep(REFRESH_SECONDS)
 
 @app.route('/api/surface')
